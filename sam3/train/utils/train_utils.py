@@ -68,12 +68,19 @@ def setup_distributed_backend(backend, timeout_mins):
     https://pytorch.org/docs/stable/distributed.html#environment-variable-initialization
     along with the environ variable "LOCAL_RANK" which is used to set the CUDA device.
     """
+    world_size = int(os.environ.get("WORLD_SIZE", 1))
+    # On Windows (or single-GPU), skip distributed init entirely
+    if world_size == 1:
+        logging.info("Single-GPU mode: skipping torch.distributed init.")
+        return 0
+
     # enable TORCH_NCCL_ASYNC_ERROR_HANDLING to ensure dist nccl ops time out after timeout_mins
     # of waiting
     os.environ["TORCH_NCCL_ASYNC_ERROR_HANDLING"] = "1"
     logging.info(f"Setting up torch.distributed with a timeout of {timeout_mins} mins")
     dist.init_process_group(backend=backend, timeout=timedelta(minutes=timeout_mins))
     return dist.get_rank()
+
 
 
 def get_machine_local_and_dist_rank():

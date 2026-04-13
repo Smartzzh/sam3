@@ -65,16 +65,16 @@ def call_sam_service(
     )
 
     os.makedirs(
-        os.path.join(output_folder_path, image_path.replace("/", "-")), exist_ok=True
+        os.path.join(output_folder_path, image_path.replace("/", "-").replace("\\", "-")), exist_ok=True
     )
     output_json_path = os.path.join(
         output_folder_path,
-        image_path.replace("/", "-"),
+        image_path.replace("/", "-").replace("\\", "-"),
         rf"{text_prompt_for_save_path}.json",
     )
     output_image_path = os.path.join(
         output_folder_path,
-        image_path.replace("/", "-"),
+        image_path.replace("/", "-").replace("\\", "-"),
         rf"{text_prompt_for_save_path}.png",
     )
 

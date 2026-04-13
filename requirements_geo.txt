@@ -1,0 +1,4 @@
+rasterio
+numpy
+torch
+Pillow

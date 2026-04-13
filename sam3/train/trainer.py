@@ -209,9 +209,10 @@ class Trainer:
         set_seeds(seed_value, self.max_epochs, self.distributed_rank)
         log_env_variables()
 
-        assert is_dist_avail_and_initialized(), (
-            "Torch distributed needs to be initialized before calling the trainer."
-        )
+        # On Windows single-GPU, dist is not initialized — that's OK
+        # assert is_dist_avail_and_initialized(), (
+        #     "Torch distributed needs to be initialized before calling the trainer."
+        # )
 
         self._setup_components()  # Except Optimizer everything is setup here.
         self._move_to_device()
@@ -298,6 +299,11 @@ class Trainer:
 
     def _setup_ddp_distributed_training(self, distributed_conf, accelerator):
         assert isinstance(self.model, torch.nn.Module)
+
+        # Skip DDP wrapping in single-GPU / non-distributed mode (e.g. Windows)
+        if not is_dist_avail_and_initialized():
+            logging.info("Distributed not initialized — skipping DDP wrapping (single-GPU mode).")
+            return
 
         self.model = nn.parallel.DistributedDataParallel(
             self.model,
@@ -728,7 +734,7 @@ class Trainer:
                         self.steps[Phase.VAL],
                     )
 
-            if data_iter % 10 == 0:
+            if data_iter % 10 == 0 and is_dist_avail_and_initialized():
                 dist.barrier()
 
         self.est_epoch_time[phase] = batch_time.avg * iters_per_epoch
@@ -870,7 +876,12 @@ class Trainer:
 
             # Catching NaN/Inf errors in the loss
             except FloatingPointError as e:
-                raise e
+                logging.warning(
+                    f"Skipping batch {data_iter} due to NaN/Inf loss. "
+                    f"This may indicate gradient explosion on a hard sample."
+                )
+                self.optim.zero_grad(set_to_none=True)
+                continue
 
         self.est_epoch_time[Phase.TRAIN] = batch_time_meter.avg * iters_per_epoch
         self._log_timers(Phase.TRAIN)

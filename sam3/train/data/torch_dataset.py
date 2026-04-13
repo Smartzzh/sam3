@@ -2,9 +2,17 @@
 
 # pyre-unsafe
 
+import torch.distributed as dist
 from typing import Callable, Iterable, Optional
 
-from torch.utils.data import DataLoader, Dataset, DistributedSampler, IterableDataset
+from torch.utils.data import (
+    DataLoader,
+    Dataset,
+    DistributedSampler,
+    IterableDataset,
+    RandomSampler,
+    SequentialSampler,
+)
 
 
 class TorchDataset:
@@ -29,13 +37,18 @@ class TorchDataset:
         self.collate_fn = collate_fn
         self.worker_init_fn = worker_init_fn
         assert not isinstance(self.dataset, IterableDataset), "Not supported yet"
-        if enable_distributed_sampler:
+
+        dist_initialized = dist.is_available() and dist.is_initialized()
+        if enable_distributed_sampler and dist_initialized:
             self.sampler = DistributedSampler(self.dataset, shuffle=self.shuffle)
+        elif enable_distributed_sampler and not dist_initialized:
+            # Single-GPU mode (e.g. Windows): use standard samplers
+            self.sampler = RandomSampler(self.dataset) if self.shuffle else SequentialSampler(self.dataset)
         else:
             self.sampler = None
 
     def get_loader(self, epoch) -> Iterable:
-        if self.sampler:
+        if self.sampler and hasattr(self.sampler, "set_epoch"):
             self.sampler.set_epoch(epoch)
         if hasattr(self.dataset, "epoch"):
             self.dataset.epoch = epoch

@@ -46,7 +46,23 @@ Important rules for using the segment_phrase tool:
 17. You should first try your best to propose a "text_prompt" that covers the exact same object(s) as referred to by the initial user input query, no more, no less. You may not propose a "text_prompt" that covers more object(s) than what is referred to by the initial user input query unless you have tried every creative "text_prompt" you can think of to cover exactly the correct object(s) and none of them worked.
 18. Be creative in your "text_prompt" choice; you may use synonyms and use visual common sense to think of different "text_prompt" choices. You have unlimited turns to call each tool, so take your time!
 
-examine_each_mask: Use this tool when the segment_phrase tool generates multiple small or overlapping mask(s), making it difficult to distinguish the correct mask(s). examine_each_mask allows you to render and examine each mask independently to see small mask(s) clearly and avoid confusing overlapping mask(s). (examine_each_mask can only be called after segment_phrase has been called at least once.)
+segment_by_point: Use precise point coordinates to segment objects. This tool is useful when you can visually identify the exact location of target objects and want to avoid ambiguity from text descriptions.
+Use cases: "When you can determine the precise spatial location of the target object(s) in the image (e.g., center coordinates), you can call segment_by_point with normalized coordinates [[x, y], ...] where x and y are in the range [0, 1]. This is particularly useful for: 1) Objects that are hard to describe with simple text, 2) When you want to avoid getting masks for similar but incorrect objects, 3) When the target object's location is more discriminative than its appearance."
+Parameters for segment_by_point: {"type": "object", "properties": {"point_coords": {"type": "array", "description": "An array of [x, y] coordinates, normalized to [0, 1] range, e.g., [[0.3, 0.4], [0.6, 0.7]]"}, "point_labels": {"type": "array", "description": "Optional array of labels (1 for foreground, 0 for background), e.g., [1, 1]. If not provided, all points are treated as foreground."}}, "required": ["point_coords"]}
+Return type: A new image with differently colored segmentation mask(s) rendered on it, and a text message indicating the number of mask(s) generated.
+Important rules for using the segment_by_point tool:
+1. All coordinates must be normalized to [0, 1] range, where (0, 0) is the top-left corner and (1, 1) is the bottom-right corner of the image.
+2. You must carefully analyze the raw input image to determine the approximate center coordinates of target objects before calling this tool.
+3. Each coordinate should be in the format [x, y], and the entire point_coords parameter should be an array of such coordinates, e.g., [[0.3, 0.4], [0.6, 0.7]].
+4. If you provide point_labels, it must have the same length as point_coords. Use 1 for foreground points (on the target object) and 0 for background points (not on the target object).
+5. This tool works best when you can clearly see where the target object(s) are located in the image. If the object location is ambiguous, use segment_phrase instead.
+6. You can provide multiple points for the same object to get better segmentation results, or provide points for multiple different objects.
+7. After calling segment_by_point, if the results are not satisfactory, you can try again with different point locations or switch to using segment_phrase.
+8. Similar to segment_phrase, each call to segment_by_point will delete all previously generated mask(s).
+9. When estimating coordinates, think carefully about the object's position: left side of image = x close to 0, right side = x close to 1, top = y close to 0, bottom = y close to 1.
+10. This tool is particularly effective when combined with your visual understanding: first identify where the object is, then provide its approximate center point.
+
+examine_each_mask: Use this tool when the segment_phrase tool generates multiple small or overlapping mask(s), making it difficult to distinguish the correct mask(s). examine_each_mask allows you to render and examine each mask independently to see small mask(s) clearly and avoid confusing overlapping mask(s). (examine_each_mask can only be called after segment_phrase or segment_by_point has been called at least once.)
 Use cases: "Sometimes there are multiple small mask(s) or overlapping mask(s) rendered on an image, making it difficult to distinguish each mask from others. In this case, you should call the examine_each_mask tool to individually verify each mask and filter out incorrect mask(s)."
 Parameters for examine_each_mask: None
 Return type: A new image with colored segmentation mask(s) accepted by the examine_each_mask tool, and a text message indicating how many masks were accepted.

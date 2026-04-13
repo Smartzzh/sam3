@@ -1,0 +1,270 @@
+paths:
+  odinw_data_root: F:/all_code/deeplearning/sam3/mydata/hk_sample/sam3
+  experiment_log_dir: F:/all_code/deeplearning/sam3/my_train_logs
+  bpe_path: f:/all_code/deeplearning/sam3/sam3/assets/bpe_simple_vocab_16e6.txt.gz
+train_transforms:
+- _target_: sam3.train.transforms.basic_for_api.ComposeAPI
+  transforms:
+  - _target_: sam3.train.transforms.filter_query_transforms.FlexibleFilterFindGetQueries
+    query_filter:
+      _target_: sam3.train.transforms.filter_query_transforms.FilterCrowds
+  - _target_: sam3.train.transforms.point_sampling.RandomizeInputBbox
+    box_noise_std: 0.1
+    box_noise_max: 20
+  - _target_: sam3.train.transforms.segmentation.DecodeRle
+  - _target_: sam3.train.transforms.basic_for_api.RandomResizeAPI
+    sizes:
+      _target_: sam3.train.transforms.basic.get_random_resize_scales
+      size: ${scratch.resolution}
+      min_size: 480
+      rounded: false
+    max_size:
+      _target_: sam3.train.transforms.basic.get_random_resize_max_size
+      size: ${scratch.resolution}
+    square: true
+    consistent_transform: ${scratch.consistent_transform}
+  - _target_: sam3.train.transforms.basic_for_api.PadToSizeAPI
+    size: ${scratch.resolution}
+    consistent_transform: ${scratch.consistent_transform}
+  - _target_: sam3.train.transforms.basic_for_api.ToTensorAPI
+  - _target_: sam3.train.transforms.filter_query_transforms.FlexibleFilterFindGetQueries
+    query_filter:
+      _target_: sam3.train.transforms.filter_query_transforms.FilterEmptyTargets
+  - _target_: sam3.train.transforms.basic_for_api.NormalizeAPI
+    mean: ${scratch.train_norm_mean}
+    std: ${scratch.train_norm_std}
+  - _target_: sam3.train.transforms.filter_query_transforms.FlexibleFilterFindGetQueries
+    query_filter:
+      _target_: sam3.train.transforms.filter_query_transforms.FilterEmptyTargets
+- _target_: sam3.train.transforms.filter_query_transforms.FlexibleFilterFindGetQueries
+  query_filter:
+    _target_: sam3.train.transforms.filter_query_transforms.FilterFindQueriesWithTooManyOut
+    max_num_objects: ${scratch.max_ann_per_img}
+val_transforms:
+- _target_: sam3.train.transforms.basic_for_api.ComposeAPI
+  transforms:
+  - _target_: sam3.train.transforms.basic_for_api.RandomResizeAPI
+    sizes: ${scratch.resolution}
+    max_size:
+      _target_: sam3.train.transforms.basic.get_random_resize_max_size
+      size: ${scratch.resolution}
+    square: true
+    consistent_transform: false
+  - _target_: sam3.train.transforms.basic_for_api.ToTensorAPI
+  - _target_: sam3.train.transforms.basic_for_api.NormalizeAPI
+    mean: ${scratch.val_norm_mean}
+    std: ${scratch.val_norm_std}
+scratch:
+  enable_segmentation: true
+  resolution: 1008
+  consistent_transform: false
+  max_ann_per_img: 200
+  train_batch_size: 1
+  val_batch_size: 1
+  num_train_workers: 4
+  num_val_workers: 0
+  max_data_epochs: 100
+  train_norm_mean:
+  - 0.5
+  - 0.5
+  - 0.5
+  train_norm_std:
+  - 0.5
+  - 0.5
+  - 0.5
+  val_norm_mean:
+  - 0.5
+  - 0.5
+  - 0.5
+  val_norm_std:
+  - 0.5
+  - 0.5
+  - 0.5
+  lr_scale: 5.0e-05
+  lr_transformer: ${times:8e-4,${scratch.lr_scale}}
+  lr_vision_backbone: ${times:2.5e-4,${scratch.lr_scale}}
+  lr_language_backbone: ${times:5e-5,${scratch.lr_scale}}
+  lrd_vision_backbone: 0.9
+  wd: 0.1
+  scheduler_timescale: 20
+  scheduler_warmup: 200
+  scheduler_cooldown: 20
+  matcher:
+    _target_: sam3.train.matcher.BinaryHungarianMatcherV2
+    focal: true
+    cost_class: 2.0
+    cost_bbox: 5.0
+    cost_giou: 2.0
+    alpha: 0.25
+    gamma: 2
+    stable: false
+  loss_ce_weight: 20.0
+  presence_weight: 20.0
+  iabce_pos_weight: 5.0
+  iabce_alpha: 0.25
+  iabce_pos_focal: false
+  num_queries: 200
+  instance_query_loss_pad_scale_pos: 1.0
+  use_o2m_matcher_on_o2m_aux: false
+  scale_by_find_batch_size: true
+  original_box_postprocessor:
+    _target_: sam3.eval.postprocessors.PostProcessImage
+    max_dets_per_img: -1
+    use_original_ids: true
+    use_original_sizes_box: true
+    use_presence: true
+landslide_loss:
+  _target_: sam3.train.loss.sam3_loss.Sam3LossWrapper
+  matcher: ${scratch.matcher}
+  o2m_weight: 2.0
+  o2m_matcher:
+    _target_: sam3.train.matcher.BinaryOneToManyMatcher
+    alpha: 0.3
+    threshold: 0.4
+    topk: 4
+  use_o2m_matcher_on_o2m_aux: ${scratch.use_o2m_matcher_on_o2m_aux}
+  loss_fns_find:
+  - _target_: sam3.train.loss.loss_fns.Boxes
+    weight_dict:
+      loss_bbox: 5.0
+      loss_giou: 2.0
+  - _target_: sam3.train.loss.loss_fns.IABCEMdetr
+    weak_loss: false
+    weight_dict:
+      loss_ce: ${scratch.loss_ce_weight}
+      presence_loss: ${scratch.presence_weight}
+    pos_weight: ${scratch.iabce_pos_weight}
+    alpha: ${scratch.iabce_alpha}
+    gamma: 2
+    use_presence: true
+    pos_focal: ${scratch.iabce_pos_focal}
+    pad_n_queries: ${scratch.num_queries}
+    pad_scale_pos: ${scratch.instance_query_loss_pad_scale_pos}
+  loss_fn_semantic_seg: null
+  scale_by_find_batch_size: ${scratch.scale_by_find_batch_size}
+trainer:
+  _target_: sam3.train.trainer.Trainer
+  skip_saving_ckpts: false
+  empty_gpu_mem_cache_after_eval: true
+  skip_first_val: true
+  max_epochs: ${scratch.max_data_epochs}
+  accelerator: cuda
+  seed_value: 123
+  val_epoch_freq: 5
+  mode: train
+  distributed:
+    backend: gloo
+    find_unused_parameters: true
+    gradient_as_bucket_view: true
+  loss:
+    all: ${landslide_loss}
+    default:
+      _target_: sam3.train.loss.sam3_loss.DummyLoss
+  data:
+    train:
+      _target_: sam3.train.data.torch_dataset.TorchDataset
+      dataset:
+        _target_: sam3.train.data.sam3_image_dataset.Sam3ImageDataset
+        img_folder: ${paths.odinw_data_root}/images/
+        ann_file: ${paths.odinw_data_root}/train_annotations.json
+        transforms: ${train_transforms}
+        load_segmentation: ${scratch.enable_segmentation}
+        max_ann_per_img: 500000
+        multiplier: 1
+        training: true
+        coco_json_loader:
+          _target_: sam3.train.data.coco_json_loaders.COCO_FROM_JSON
+          prompts: '[{"id": 1, "name": "landslide"}]'
+          _partial_: true
+      shuffle: true
+      batch_size: ${scratch.train_batch_size}
+      num_workers: ${scratch.num_train_workers}
+      pin_memory: false
+      drop_last: true
+      collate_fn:
+        _target_: sam3.train.data.collator.collate_fn_api
+        _partial_: true
+        dict_key: all
+    val:
+      _target_: sam3.train.data.torch_dataset.TorchDataset
+      dataset:
+        _target_: sam3.train.data.sam3_image_dataset.Sam3ImageDataset
+        img_folder: ${paths.odinw_data_root}/images/
+        ann_file: ${paths.odinw_data_root}/train_annotations.json
+        transforms: ${val_transforms}
+        load_segmentation: false
+        max_ann_per_img: 100000
+        multiplier: 1
+        training: false
+        coco_json_loader:
+          _target_: sam3.train.data.coco_json_loaders.COCO_FROM_JSON
+          prompts: '[{"id": 1, "name": "landslide"}]'
+          _partial_: true
+      shuffle: false
+      batch_size: ${scratch.val_batch_size}
+      num_workers: 0
+      pin_memory: false
+      drop_last: false
+      collate_fn:
+        _target_: sam3.train.data.collator.collate_fn_api
+        _partial_: true
+        dict_key: all
+  model:
+    _target_: sam3.model_builder.build_sam3_image_model
+    bpe_path: ${paths.bpe_path}
+    device: cuda
+    eval_mode: false
+    enable_segmentation: ${scratch.enable_segmentation}
+    checkpoint_path: F:/all_code/deeplearning/sam3/weight/sam3.pt
+    load_from_HF: false
+  optim:
+    amp:
+      enabled: false
+    optimizer:
+      _target_: torch.optim.AdamW
+    gradient_clip:
+      _target_: sam3.train.optim.optimizer.GradientClipper
+      max_norm: 0.3
+    options:
+      lr:
+      - scheduler:
+          _target_: sam3.train.optim.schedulers.InverseSquareRootParamScheduler
+          base_lr: ${scratch.lr_transformer}
+          timescale: ${scratch.scheduler_timescale}
+          warmup_steps: ${scratch.scheduler_warmup}
+          cooldown_steps: ${scratch.scheduler_cooldown}
+      - scheduler:
+          _target_: sam3.train.optim.schedulers.InverseSquareRootParamScheduler
+          base_lr: ${scratch.lr_vision_backbone}
+          timescale: ${scratch.scheduler_timescale}
+          warmup_steps: ${scratch.scheduler_warmup}
+          cooldown_steps: ${scratch.scheduler_cooldown}
+        param_names:
+        - backbone.vision_backbone.*
+      - scheduler:
+          _target_: sam3.train.optim.schedulers.InverseSquareRootParamScheduler
+          base_lr: ${scratch.lr_language_backbone}
+          timescale: ${scratch.scheduler_timescale}
+          warmup_steps: ${scratch.scheduler_warmup}
+          cooldown_steps: ${scratch.scheduler_cooldown}
+        param_names:
+        - backbone.language_backbone.*
+  checkpoint:
+    save_dir: ${launcher.experiment_log_dir}/checkpoints
+    save_freq: 5
+  logging:
+    tensorboard_writer:
+      _target_: sam3.train.utils.logger.make_tensorboard_logger
+      log_dir: ${launcher.experiment_log_dir}/tensorboard
+    log_dir: ${launcher.experiment_log_dir}/logs
+    log_freq: 10
+launcher:
+  num_nodes: 1
+  gpus_per_node: 1
+  experiment_log_dir: ${paths.experiment_log_dir}
+  multiprocessing_context: forkserver
+submitit:
+  use_cluster: false
+  port_range:
+  - 10000
+  - 65000
