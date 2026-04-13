@@ -1,3 +1,6 @@
+# sam3
+用sam3做相关的遥感识别
+
 # SAM 3: Segment Anything with Concepts
 
 Meta Superintelligence Labs
